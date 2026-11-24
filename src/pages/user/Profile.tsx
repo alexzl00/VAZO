@@ -14,7 +14,7 @@ import {
 
 import {
   ArrowForwardOutlined,
-  CheckCircleOutline,
+  // CheckCircleOutline,
   EditOutlined,
   SaveOutlined,
   WorkspacePremiumOutlined,
@@ -201,24 +201,24 @@ const Profile = () => {
     setDeleteDialogOpen(true);
   };
 
-  const formatExpirationDate = (
-    value: string | null
-  ) => {
-    if (!value) {
-      return intl.formatMessage({
-        id: "profile-subscription-no-expiration",
-      });
-    }
+  // const formatExpirationDate = (
+  //   value: string | null
+  // ) => {
+  //   if (!value) {
+  //     return intl.formatMessage({
+  //       id: "profile-subscription-no-expiration",
+  //     });
+  //   }
 
-    return new Intl.DateTimeFormat(
-      intl.locale,
-      {
-        day: "2-digit",
-        month: "long",
-        year: "numeric",
-      }
-    ).format(new Date(value));
-  };
+  //   return new Intl.DateTimeFormat(
+  //     intl.locale,
+  //     {
+  //       day: "2-digit",
+  //       month: "long",
+  //       year: "numeric",
+  //     }
+  //   ).format(new Date(value));
+  // };
 
   if (loading) {
     return (
@@ -249,9 +249,6 @@ const Profile = () => {
       </Box>
     );
   }
-
-  const isPro =
-    profile.subscription_plan === "pro";
 
   return (
     <Stack
@@ -620,29 +617,18 @@ const Profile = () => {
                     <FormattedMessage id="profile-current-plan" />
                   </Typography>
 
-                  <Typography
-                    sx={{
-                      mt: 0.5,
-                      fontWeight: 800,
-                      fontSize: 26,
-                      color: palette.textDark,
-                      textTransform:
-                        "capitalize",
-                    }}
-                  >
-                    {profile.subscription_plan}
-                  </Typography>
                 </Box>
 
                 <WorkspacePremiumOutlined
                   sx={{
                     fontSize: 38,
-                    color: isPro
-                      ? palette.accent
-                      : alpha(
-                          palette.textDark,
-                          0.3
-                        ),
+                    
+                    // color: isPro
+                    //   ? palette.accent
+                    //   : alpha(
+                    //       palette.textDark,
+                    //       0.3
+                    //     ),
                   }}
                 />
               </Stack>
@@ -670,22 +656,10 @@ const Profile = () => {
                 <FormattedMessage id="profile-subscription-expiration" />
               </Typography>
 
-              <Typography
-                sx={{
-                  mt: 0.4,
-                  fontWeight: 700,
-                  fontSize: 15,
-                  color: palette.textDark,
-                }}
-              >
-                {formatExpirationDate(
-                  profile.subscription_expires_at
-                )}
-              </Typography>
             </Box>
 
             {/* PRO OFFER */}
-            {!isPro && (
+            {/* {!isPro && (
               <Box
                 sx={{
                   flex: 1,
@@ -829,7 +803,7 @@ const Profile = () => {
                   <FormattedMessage id="profile-pro-coming-soon" />
                 </Button>
               </Box>
-            )}
+            )} */}
           </Stack>
         </CardContent>
       </Card>

@@ -17,8 +17,6 @@ export const getProfile = async (
         id,
         first_name,
         last_name,
-        subscription_plan,
-        subscription_expires_at,
         created_at,
         updated_at
       `
@@ -49,8 +47,6 @@ export const updateProfile = async (
         id,
         first_name,
         last_name,
-        subscription_plan,
-        subscription_expires_at,
         created_at,
         updated_at
       `
