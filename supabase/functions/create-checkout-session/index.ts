@@ -221,7 +221,6 @@ Deno.serve(async (req: Request) => {
         customer: customerId,
         client_reference_id: userId,
         line_items: [{ price: priceId, quantity: 1 }],
-        payment_method_types: ["card"],
         locale: "auto",
         success_url: successUrl.toString(),
         cancel_url: cancelUrl.toString(),
