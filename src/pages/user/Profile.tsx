@@ -45,13 +45,14 @@ import {
   deleteAccount
 } from "../../api/user/profile";
 import { beginProCheckout } from "../../api/billing/checkout";
+import { getBillingAccess } from "../../api/billing/subscription";
+import type { BillingAccess } from "../../types/billing/subscription";
 
 const palette = {
   accent: "#5ddfcc",
   textDark: "#1e2a47",
   pageBackground: "#DFDCFD",
   cardBackground: "#F2F0FC",
-  proBackground: "#211331",
 };
 
 
@@ -80,6 +81,10 @@ const Profile = () => {
 
   const [saving, setSaving] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [billingAccess, setBillingAccess] = useState<BillingAccess | null>(null);
+  const [billingLoading, setBillingLoading] = useState(true);
+  const [billingError, setBillingError] = useState(false);
+  const [billingRefresh, setBillingRefresh] = useState(0);
 
   const [editing, setEditing] = useState(false);
 
@@ -109,6 +114,37 @@ const Profile = () => {
 
     loadProfile();
   }, [userId]);
+
+  useEffect(() => {
+    let canceled = false;
+    if (!userId) {
+      setBillingAccess(null);
+      setBillingLoading(false);
+      return;
+    }
+    setBillingLoading(true);
+    setBillingError(false);
+    getBillingAccess(userId)
+      .then((access) => {
+        if (!canceled) setBillingAccess(access);
+      })
+      .catch((error) => {
+        console.error("Unable to load subscription status:", error);
+        if (!canceled) {
+          setBillingAccess(null);
+          setBillingError(true);
+        }
+      })
+      .finally(() => {
+        if (!canceled) setBillingLoading(false);
+      });
+    return () => { canceled = true; };
+  }, [userId, billingRefresh]);
+
+  const formatBillingDate = (value: string | null) =>
+    value
+      ? new Intl.DateTimeFormat(intl.locale, { day: "2-digit", month: "long", year: "numeric" }).format(new Date(value))
+      : "";
 
   const handleCancelEdit = () => {
     if (!profile) return;
@@ -216,25 +252,6 @@ const Profile = () => {
       setCheckoutLoading(false);
     }
   };
-
-  // const formatExpirationDate = (
-  //   value: string | null
-  // ) => {
-  //   if (!value) {
-  //     return intl.formatMessage({
-  //       id: "profile-subscription-no-expiration",
-  //     });
-  //   }
-
-  //   return new Intl.DateTimeFormat(
-  //     intl.locale,
-  //     {
-  //       day: "2-digit",
-  //       month: "long",
-  //       year: "numeric",
-  //     }
-  //   ).format(new Date(value));
-  // };
 
   if (loading) {
     return (
@@ -540,285 +557,104 @@ const Profile = () => {
         </CardContent>
       </Card>
 
-      {/* SUBSCRIPTION */}
+      {/* STRIPE SUBSCRIPTION: DISPLAY-ONLY, SERVER WRITES THE BILLING STATE */}
       <Card
         elevation={0}
         sx={{
           borderRadius: 4,
-          overflow: "hidden",
-
           bgcolor: palette.cardBackground,
-
-          border: `1px solid ${alpha(
-            palette.textDark,
-            0.08
-          )}`,
-
-          boxShadow:
-            "0 8px 24px rgba(30, 42, 71, 0.06)",
+          border: `1px solid ${alpha(palette.textDark, 0.08)}`,
+          boxShadow: "0 8px 24px rgba(30, 42, 71, 0.06)",
         }}
       >
-        <CardContent
-          sx={{
-            p: {
-              xs: 2.5,
-              md: 3.5,
-            },
-
-            "&:last-child": {
-              pb: {
-                xs: 2.5,
-                md: 3.5,
-              },
-            },
-          }}
-        >
-          <Typography
-            sx={{
-              fontWeight: 800,
-              fontSize: 20,
-              color: palette.textDark,
-            }}
-          >
-            <FormattedMessage id="profile-subscription-title" />
-          </Typography>
-
-          <Stack
-            direction={{
-              xs: "column",
-              md: "row",
-            }}
-            spacing={2.5}
-            mt={2.5}
-          >
-            {/* CURRENT PLAN */}
-            <Box
-              sx={{
-                flex: 1,
-
-                p: 2.5,
-
-                borderRadius: 3,
-
-                bgcolor: alpha(
-                  palette.textDark,
-                  0.04
-                ),
-
-                border: `1px solid ${alpha(
-                  palette.textDark,
-                  0.08
-                )}`,
-              }}
+        <CardContent sx={{ p: { xs: 2.5, md: 3.5 }, "&:last-child": { pb: { xs: 2.5, md: 3.5 } } }}>
+          <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
+            <Typography sx={{ fontWeight: 800, fontSize: 20, color: palette.textDark }}>
+              <FormattedMessage id="profile-subscription-title" />
+            </Typography>
+            <Button
+              size="small"
+              disabled={billingLoading}
+              onClick={() => setBillingRefresh((current) => current + 1)}
+              sx={{ textTransform: "none", color: palette.textDark }}
             >
-              <Stack
-                direction="row"
-                alignItems="center"
-                justifyContent="space-between"
-              >
-                <Box>
-                  <Typography
-                    sx={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      textTransform:
-                        "uppercase",
-                      letterSpacing: 0.6,
-                      color: alpha(
-                        palette.textDark,
-                        0.55
-                      ),
-                    }}
-                  >
-                    <FormattedMessage id="profile-current-plan" />
-                  </Typography>
+              <FormattedMessage id="profile-subscription-refresh" />
+            </Button>
+          </Stack>
 
-                </Box>
-
-                <WorkspacePremiumOutlined
-                  sx={{
-                    fontSize: 38,
-                    
-                    // color: isPro
-                    //   ? palette.accent
-                    //   : alpha(
-                    //       palette.textDark,
-                    //       0.3
-                    //     ),
-                  }}
-                />
-              </Stack>
-
-              <Divider
-                sx={{
-                  my: 2,
-                  borderColor: alpha(
-                    palette.textDark,
-                    0.08
-                  ),
-                }}
-              />
-
-              {import.meta.env.VITE_STRIPE_CHECKOUT_ENABLED === "true" && (
-                <Button
-                  variant="contained"
-                  disabled={checkoutLoading}
-                  onClick={handleUpgrade}
-                  sx={{ mt: 2, borderRadius: "24px", textTransform: "none" }}
-                >
-                  {checkoutLoading ? "Przekierowywanie..." : "Przejdź na VAZO Pro"}
-                </Button>
-              )}
-
-            </Box>
-
-            {/* PRO OFFER */}
-            {/* {!isPro && (
+          {billingLoading ? (
+            <Stack direction="row" spacing={2} alignItems="center" mt={2}>
+              <CircularProgress size={20} />
+              <Typography><FormattedMessage id="profile-subscription-loading" /></Typography>
+            </Stack>
+          ) : billingError || !billingAccess ? (
+            <Typography sx={{ mt: 2, color: "#b42318" }}>
+              <FormattedMessage id="profile-subscription-load-error" />
+            </Typography>
+          ) : (
+            <Stack spacing={2} mt={2.5}>
               <Box
                 sx={{
-                  flex: 1,
-
                   p: 2.5,
-
+                  bgcolor: alpha(palette.textDark, 0.04),
                   borderRadius: 3,
-
-                  bgcolor:
-                    palette.proBackground,
-
-                  color: "#fff",
-
-                  position: "relative",
-
-                  overflow: "hidden",
-
-                  "&::after": {
-                    content: '""',
-
-                    position: "absolute",
-
-                    width: 150,
-                    height: 150,
-
-                    borderRadius: "50%",
-
-                    bgcolor: alpha(
-                      palette.accent,
-                      0.12
-                    ),
-
-                    right: -50,
-                    top: -60,
-                  },
+                  border: `1px solid ${alpha(palette.textDark, 0.08)}`,
                 }}
               >
-                <WorkspacePremiumOutlined
-                  sx={{
-                    fontSize: 32,
-                    color: palette.accent,
-                  }}
-                />
-
-                <Typography
-                  sx={{
-                    mt: 1,
-                    fontSize: 22,
-                    fontWeight: 800,
-                  }}
-                >
-                  <FormattedMessage id="profile-pro-title" />
-                </Typography>
-
-                <Typography
-                  sx={{
-                    mt: 0.8,
-                    fontSize: 13.5,
-                    lineHeight: 1.6,
-                    color: alpha(
-                      "#ffffff",
-                      0.7
-                    ),
-                  }}
-                >
-                  <FormattedMessage id="profile-pro-description" />
-                </Typography>
-
-                <Stack
-                  spacing={0.8}
-                  mt={2}
-                >
-                  <Stack
-                    direction="row"
-                    spacing={1}
-                    alignItems="center"
-                  >
-                    <CheckCircleOutline
-                      sx={{
-                        fontSize: 18,
-                        color:
-                          palette.accent,
-                      }}
-                    />
-
-                    <Typography
-                      sx={{
-                        fontSize: 13,
-                      }}
-                    >
-                      <FormattedMessage id="profile-pro-feature-history" />
+                <Stack direction="row" alignItems="center" justifyContent="space-between">
+                  <Box>
+                    <Typography sx={{ fontSize: 12, fontWeight: 700, color: alpha(palette.textDark, 0.65) }}>
+                      <FormattedMessage id="profile-current-plan" />
                     </Typography>
-                  </Stack>
-
-                  <Stack
-                    direction="row"
-                    spacing={1}
-                    alignItems="center"
-                  >
-                    <CheckCircleOutline
-                      sx={{
-                        fontSize: 18,
-                        color:
-                          palette.accent,
-                      }}
-                    />
-
-                    <Typography
-                      sx={{
-                        fontSize: 13,
-                      }}
-                    >
-                      <FormattedMessage id="profile-pro-feature-statistics" />
+                    <Typography sx={{ fontSize: 22, fontWeight: 800, color: palette.textDark }}>
+                      {billingAccess.plan === "pro" ? "VAZO Pro" : "VAZO Free"}
                     </Typography>
-                  </Stack>
+                  </Box>
+                  <WorkspacePremiumOutlined sx={{
+                    fontSize: 38,
+                    color: billingAccess.plan === "pro" ? palette.accent : alpha(palette.textDark, 0.35),
+                  }} />
                 </Stack>
-
-                <Button
-                  disabled
-                  sx={{
-                    mt: 2.5,
-                    px: 2,
-                    borderRadius: "24px",
-                    bgcolor: palette.accent,
-                    color: palette.textDark,
-                    fontWeight: 800,
-                    textTransform: "none",
-                    "&.Mui-disabled": {
-                      bgcolor: alpha(
-                        palette.accent,
-                        0.55
-                      ),
-
-                      color: alpha(
-                        palette.textDark,
-                        0.65
-                      ),
-                    },
-                  }}
-                >
-                  <FormattedMessage id="profile-pro-coming-soon" />
-                </Button>
+                {billingAccess.plan === "pro" && billingAccess.accessUntil && (
+                  <Typography sx={{ mt: 2, fontSize: 13, color: palette.textDark }}>
+                    <FormattedMessage id="profile-subscription-expiration" />: {formatBillingDate(billingAccess.accessUntil)}
+                  </Typography>
+                )}
+                {billingAccess.renewalCanceled && (
+                  <Typography sx={{ mt: 1.5, color: palette.textDark }}>
+                    <FormattedMessage id="profile-subscription-renewal-canceled" />
+                  </Typography>
+                )}
+                {billingAccess.paymentPastDue && (
+                  <Typography sx={{ mt: 1.5, color: "#b42318" }}>
+                    <FormattedMessage id="profile-subscription-payment-past-due" />
+                  </Typography>
+                )}
+                {billingAccess.plan === "free" &&
+                  import.meta.env.VITE_STRIPE_CHECKOUT_ENABLED === "true" && (
+                    <Button
+                      variant="contained"
+                      disabled={checkoutLoading}
+                      onClick={handleUpgrade}
+                      sx={{
+                        mt: 2,
+                        bgcolor: palette.accent,
+                        color: palette.textDark,
+                        borderRadius: "24px",
+                        fontWeight: 800,
+                        textTransform: "none",
+                      }}
+                    >
+                      {checkoutLoading ? (
+                        <FormattedMessage id="profile-subscription-redirecting" />
+                      ) : (
+                        <FormattedMessage id="profile-pro-title" />
+                      )}
+                    </Button>
+                  )}
               </Box>
-            )} */}
-          </Stack>
+            </Stack>
+          )}
         </CardContent>
       </Card>
 
