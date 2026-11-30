@@ -137,7 +137,15 @@ Deno.serve(async (req: Request) => {
       .eq("livemode", false)
       .maybeSingle();
     if (customerError) throw customerError;
-    if (!customer) throw new Error("Stripe customer mapping missing; retryable");
+    if (!customer) {
+      // Account deletion removes the Stripe customer first, then its DB mapping.
+      // Events for genuinely deleted customers must not retry forever.
+      const stripeCustomer = await stripe.customers.retrieve(customerId);
+      if (stripeCustomer.deleted) {
+        return response({ received: true, ignored: true, reason: "deleted_customer" });
+      }
+      throw new Error("Stripe customer mapping missing; retryable");
+    }
 
     // Single recurring price/product only. Other subscriptions never grant VAZO Pro.
     const item = subscription.items.data.find((entry) => entry.price.id === expectedPriceId);
