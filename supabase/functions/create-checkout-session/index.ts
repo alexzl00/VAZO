@@ -93,7 +93,7 @@ Deno.serve(async (req: Request) => {
 
   // Validate the actual user against Supabase Auth (not merely a decoded JWT).
   const authHeader = req.headers.get("Authorization");
-  const token = authHeader?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) {
     return json({ error: "unauthorized" }, 401, headers);
   }
@@ -115,6 +115,22 @@ Deno.serve(async (req: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const userId = user.id;
+
+  // Deletion guard is backend-controlled and prevents new purchases while
+  // account deletion (including Stripe cleanup) is in progress.
+  const { data: deletion, error: deletionReadError } = await admin
+    .from("billing_account_deletions")
+    .select("user_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (deletionReadError) {
+    console.error("Unable to check billing deletion guard:", deletionReadError);
+    return json({ error: "checkout_unavailable" }, 503, headers);
+  }
+  if (deletion) {
+    return json({ error: "account_deletion_in_progress" }, 409, headers);
+  }
+
   const stripe = new Stripe(secretKey);
 
   try {
@@ -214,6 +230,18 @@ Deno.serve(async (req: Request) => {
     const cancelUrl = new URL("/profile?checkout=cancel", appUrl);
     const identifierHash = await hashId(userId);
     const thirtyMinuteWindow = Math.floor(Date.now() / (30 * 60 * 1000));
+
+    // Re-check immediately before initiating Checkout. A user may request
+    // deletion while Stripe customer/subscription checks are in progress.
+    const { data: deletionBeforeCheckout, error: finalGuardError } = await admin
+      .from("billing_account_deletions")
+      .select("user_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (finalGuardError) throw finalGuardError;
+    if (deletionBeforeCheckout) {
+      return json({ error: "account_deletion_in_progress" }, 409, headers);
+    }
 
     const session = await stripe.checkout.sessions.create(
       {
