@@ -44,6 +44,7 @@ import {
   updateProfile,
   deleteAccount
 } from "../../api/user/profile";
+import { beginProCheckout } from "../../api/billing/checkout";
 
 const palette = {
   accent: "#5ddfcc",
@@ -78,6 +79,7 @@ const Profile = () => {
   const [loading, setLoading] = useState(true);
 
   const [saving, setSaving] = useState(false);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
 
   const [editing, setEditing] = useState(false);
 
@@ -199,6 +201,20 @@ const Profile = () => {
 
   const deleteAccountHandler = () => {
     setDeleteDialogOpen(true);
+  };
+
+  const handleUpgrade = async () => {
+    if (!userId || checkoutLoading) return;
+    try {
+      setCheckoutLoading(true);
+      await beginProCheckout();
+    } catch (error) {
+      enqueueSnackbar(
+        error instanceof Error ? error.message : "Nie udało się rozpocząć płatności.",
+        { variant: "error" }
+      );
+      setCheckoutLoading(false);
+    }
   };
 
   // const formatExpirationDate = (
@@ -643,18 +659,16 @@ const Profile = () => {
                 }}
               />
 
-              <Typography
-                sx={{
-                  fontFamily: "Montserrat",
-                  fontSize: 13,
-                  color: alpha(
-                    palette.textDark,
-                    0.55
-                  ),
-                }}
-              >
-                <FormattedMessage id="profile-subscription-expiration" />
-              </Typography>
+              {import.meta.env.VITE_STRIPE_CHECKOUT_ENABLED === "true" && (
+                <Button
+                  variant="contained"
+                  disabled={checkoutLoading}
+                  onClick={handleUpgrade}
+                  sx={{ mt: 2, borderRadius: "24px", textTransform: "none" }}
+                >
+                  {checkoutLoading ? "Przekierowywanie..." : "Przejdź na VAZO Pro"}
+                </Button>
+              )}
 
             </Box>
 
