@@ -429,3 +429,10 @@ entrypoint = "./functions/delete-account/index.ts"
 enabled = true
 verify_jwt = true
 entrypoint = "./functions/create-checkout-session/index.ts"
+
+# Stripe calls this endpoint directly without a Supabase JWT.
+# The handler verifies every request using STRIPE_WEBHOOK_SECRET.
+[functions.stripe-webhook]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/stripe-webhook/index.ts"
