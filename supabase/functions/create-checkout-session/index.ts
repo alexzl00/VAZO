@@ -1,5 +1,5 @@
 import Stripe from "npm:stripe@22.0.0";
-import { createSupabaseContext } from "npm:@supabase/server@1.0.0";
+import { createClient } from "npm:@supabase/supabase-js@2.98.0";
 
 /**
  * VAZO Pro: Stripe-hosted monthly Checkout.
@@ -91,13 +91,30 @@ Deno.serve(async (req: Request) => {
     return json({ error: "checkout_not_configured" }, 503, headers);
   }
 
-  // Supabase validates the user's JWT. Never accept user_id from the request body.
-  const { data: ctx, error: authError } = await createSupabaseContext(req, { auth: "user" });
-  if (authError || !ctx?.userClaims?.id) {
+  // Validate the actual user against Supabase Auth (not merely a decoded JWT).
+  const authHeader = req.headers.get("Authorization");
+  const token = authHeader?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  if (!token) {
+    return json({ error: "unauthorized" }, 401, headers);
+  }
+  const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+  const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+  const supabaseServiceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceRoleKey) {
+    return json({ error: "checkout_not_configured" }, 503, headers);
+  }
+  const authClient = createClient(supabaseUrl, supabaseAnonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: { user }, error: authError } = await authClient.auth.getUser(token);
+  if (authError || !user) {
     return json({ error: "unauthorized" }, 401, headers);
   }
 
-  const userId = ctx.userClaims.id;
+  const admin = createClient(supabaseUrl, supabaseServiceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const userId = user.id;
   const stripe = new Stripe(secretKey);
 
   try {
@@ -117,7 +134,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // One Stripe Customer per Supabase user per Stripe mode.
-    const { data: existingMapping, error: mappingReadError } = await ctx.supabaseAdmin
+    const { data: existingMapping, error: mappingReadError } = await admin
       .from("billing_customers")
       .select("stripe_customer_id")
       .eq("user_id", userId)
@@ -132,13 +149,13 @@ Deno.serve(async (req: Request) => {
       const identifierHash = await hashId(userId);
       const customer = await stripe.customers.create(
         {
-          ...(ctx.userClaims.email ? { email: ctx.userClaims.email } : {}),
+          ...(user.email ? { email: user.email } : {}),
           metadata: { supabase_user_id: userId },
         },
         { idempotencyKey: `vazo-customer-test-v1-${identifierHash}` },
       );
 
-      const { error: insertError } = await ctx.supabaseAdmin.from("billing_customers").insert({
+      const { error: insertError } = await admin.from("billing_customers").insert({
         user_id: userId,
         livemode: false,
         stripe_customer_id: customer.id,
@@ -146,7 +163,7 @@ Deno.serve(async (req: Request) => {
 
       if (insertError) {
         // Another concurrent request may have won the unique-constraint race.
-        const { data: concurrent, error: rereadError } = await ctx.supabaseAdmin
+        const { data: concurrent, error: rereadError } = await admin
           .from("billing_customers")
           .select("stripe_customer_id")
           .eq("user_id", userId)
