@@ -338,7 +338,7 @@
   "profile-delete-account-success": "Usinięcie konta poszło pomyślnie",
   "profile-delete-account": "Usuń konto",
   "profile-dialog-delete-account-title": "Usunąć konto?",
-  "profile-dialog-delete-account-message": "Czy na pewno chcesz usunąć swoje konto? Ta operacja jest nieodwracalna i spowoduje usunięcie danych powiązanych z Twoim kontem.",
+  "profile-dialog-delete-account-message": "Czy na pewno chcesz usunąć konto? Ta operacja jest nieodwracalna i usunie powiązane dane. Jeśli masz aktywną subskrypcję VAZO Pro, zostanie ona anulowana natychmiast, a pozostały opłacony okres nie będzie już dostępny. Usunięcie konta nie oznacza automatycznego zwrotu opłaty.",
   "profile-dialog-delete-account-confirm": "Usuń konto",
   "profile-subscription-title": "Subskrypcja",
   "profile-current-plan": "Aktualny plan",
