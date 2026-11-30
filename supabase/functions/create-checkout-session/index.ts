@@ -20,50 +20,12 @@ const json = (body: Json, status: number, headers: HeadersInit) =>
     headers: { ...headers, "Content-Type": "application/json" },
   });
 
-/**
- * Additional exact browser origins for controlled Vercel Preview deployments.
- * Set VAZO_CHECKOUT_ALLOWED_ORIGINS to a comma-separated list of HTTPS origins.
- * Wildcards, paths, query strings, and credentials are intentionally rejected.
- */
-function additionalAllowedOrigins(): string[] {
-  const values = (Deno.env.get("VAZO_CHECKOUT_ALLOWED_ORIGINS") ?? "")
-    .split(",")
-    .map((value) => value.trim())
-    .filter(Boolean);
-
-  const result: string[] = [];
-  for (const value of values) {
-    try {
-      const parsed = new URL(value);
-      const isLocalHttp = parsed.protocol === "http:" &&
-        ["localhost", "127.0.0.1"].includes(parsed.hostname);
-
-      if (
-        (parsed.protocol !== "https:" && !isLocalHttp) ||
-        parsed.username || parsed.password || parsed.search || parsed.hash ||
-        parsed.pathname !== "/" ||
-        (value !== parsed.origin && value !== parsed.origin + "/")
-      ) {
-        console.error("[VAZO Checkout CORS] Invalid configured origin (ignored):", value);
-        continue;
-      }
-
-      result.push(parsed.origin);
-    } catch {
-      console.error("[VAZO Checkout CORS] Invalid origin URL in allowlist (ignored).");
-    }
-  }
-
-  return result;
-}
-
 function allowedOrigins(appUrl: URL | null): string[] {
-  return [...new Set([
+  return [
     ...(appUrl ? [appUrl.origin] : []),
     "http://localhost:5173",
     "http://127.0.0.1:5173",
-    ...additionalAllowedOrigins(),
-  ])];
+  ];
 }
 
 function originHeaders(origin: string | null, appUrl: URL | null): Record<string, string> {
@@ -108,10 +70,6 @@ Deno.serve(async (req: Request) => {
   const headers = originHeaders(origin, appUrl);
 
   if (origin && !allowedOrigins(appUrl).includes(origin)) {
-    // Origin is a public website address, not a credential. Log it only when
-    // denied so Preview-domain mismatches can be diagnosed precisely.
-    console.warn("[VAZO Checkout CORS] Rejected browser origin:", origin);
-    console.warn("[VAZO Checkout CORS] Allowed origins:", allowedOrigins(appUrl).join(", "));
     return json({ error: "origin_not_allowed" }, 403, headers);
   }
   if (req.method === "OPTIONS") {
@@ -268,13 +226,8 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // Return the customer to the exact approved frontend origin that started
-    // Checkout, so a Preview test does not send them to production.
-    const returnOrigin = origin && allowedOrigins(appUrl).includes(origin)
-      ? new URL(origin)
-      : appUrl;
-    const successUrl = new URL("/profile?checkout=success&session_id={CHECKOUT_SESSION_ID}", returnOrigin);
-    const cancelUrl = new URL("/profile?checkout=cancel", returnOrigin);
+    const successUrl = new URL("/profile?checkout=success&session_id={CHECKOUT_SESSION_ID}", appUrl);
+    const cancelUrl = new URL("/profile?checkout=cancel", appUrl);
     const identifierHash = await hashId(userId);
     const thirtyMinuteWindow = Math.floor(Date.now() / (30 * 60 * 1000));
 
